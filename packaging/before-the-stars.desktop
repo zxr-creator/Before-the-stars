@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Before the Stars
+Comment=Build a civilization from its first settlement through the space age
+Exec=before-the-stars
+Icon=before-the-stars
+Terminal=false
+Categories=Game;StrategyGame;

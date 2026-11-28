@@ -1,0 +1,49 @@
+name: Ubuntu desktop package
+on:
+  push:
+    branches: [codex/ubuntu-v0.5.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install GTK and packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev dpkg-dev
+      - run: scripts/package-ubuntu.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-amd64
+          path: dist/release/*.deb
+          if-no-files-found: error
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ubuntu-amd64
+      - name: Install and launch packaged game
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./*.deb xvfb xauth dbus-x11 desktop-file-utils libgl1-mesa-dri
+          desktop-file-validate /usr/share/applications/before-the-stars.desktop
+          before-the-stars --version
+          cd "$RUNNER_TEMP"
+          timeout 135s dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' env LIBGL_ALWAYS_SOFTWARE=1 BTS_SELFCHECK=1 before-the-stars --saves "$RUNNER_TEMP/test-saves" | tee game.log
+          sed -n 's/^selfcheck //p' game.log | jq -se 'length == 1 and (.[0] | .map3d == true and .close_up.frames > 0 and .whole_world.frames > 0)'

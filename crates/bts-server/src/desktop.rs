@@ -159,7 +159,8 @@ pub fn run(port: u16, shared: Option<Shared>) -> ! {
     let _webview = {
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
-        builder.build_gtk(window.gtk_window()).expect("could not create the game view")
+        let container = window.default_vbox().expect("missing game window container");
+        builder.build_gtk(container).expect("could not create the game view")
     };
 
     event_loop.run(move |event, _, control_flow| {
