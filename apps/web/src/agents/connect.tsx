@@ -2,7 +2,7 @@
 // MCP client, or plain HTTP) to an external seat. Shows each such seat's token and
 // ready-made configurations for the game's MCP server, bound to that seat.
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '../api';
+import { api, tokenOf } from '../api';
 import type { SeatSummary } from '../protocol';
 import { Btn } from '../ui';
 import { Icon } from '../icons';
@@ -41,11 +41,10 @@ export function ConnectHost() {
   const [exe, setExe] = useState<string>('bts');
   useEffect(() => { const l = () => bump((n) => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeConnect(); };
+    const onKey = (e: KeyboardEvent) => { if (open && e.key === 'Escape') closeConnect(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, []);
   useEffect(() => { if (open) void api.agentProviders().then((d) => { if (d?.mcp_command?.[0]) setExe(d.mcp_command[0]); }).catch(() => undefined); }, [open]);
   if (!open) return null;
   const seats = externalSeats(s.summary?.seats);
@@ -61,7 +60,7 @@ export function ConnectHost() {
         <p>{t('These seats wait for an agent you run yourself: your own Claude Code or Codex session, or any MCP client. Give it the game’s MCP server bound to the seat; it then has two tools, get_turn and submit_turn, and plays only that civilization. The match waits for it at every phase.')}</p>
         {!seats.length ? <p class="empty">{t('This match has no seat for an agent you run yourself.')}</p> : null}
         {seats.map((seat) => {
-          const env = { BTS_URL: url, BTS_SEAT: String(seat.seat), BTS_SEAT_TOKEN: seat.token ?? '' };
+          const env = { BTS_URL: url, BTS_SEAT: String(seat.seat), BTS_SEAT_TOKEN: seat.token ?? tokenOf(seat.seat) };
           const mcpJson = JSON.stringify({ mcpServers: { 'before-the-stars': { command: exe, args: ['mcp'], env } } }, null, 2);
           const claude = `claude --mcp-config bts-seat-${seat.seat + 1}.json --allowedTools mcp__before-the-stars__get_turn,mcp__before-the-stars__submit_turn`;
           const codex = `codex -c 'mcp_servers.bts.command=${quote(exe)}' -c 'mcp_servers.bts.args=["mcp"]' -c 'mcp_servers.bts.env={BTS_URL=${quote(url)},BTS_SEAT="${seat.seat}",BTS_SEAT_TOKEN=${quote(env.BTS_SEAT_TOKEN)}}'`;
@@ -71,7 +70,7 @@ export function ConnectHost() {
             <section class="connect-seat" data-testid={`connect-seat-${seat.seat}`}>
               <h3><Emblem seat={seat.seat} color={seat.color} name={seat.name} size={20} /> {t('Seat {n}', { n: seat.seat + 1 })} · {tc(seat.name)}</h3>
               <span class="connect-k">{t('Seat token')}</span>
-              <Code text={seat.token ?? ''} id={`connect-token-${seat.seat}`} />
+              <Code text={seat.token ?? tokenOf(seat.seat)} id={`connect-token-${seat.seat}`} />
               <span class="connect-k">{t('Claude Code: save this as bts-seat-{n}.json, then start Claude Code with it', { n: seat.seat + 1 })}</span>
               <Code text={mcpJson} id={`connect-mcp-${seat.seat}`} />
               <Code text={claude} id={`connect-claude-${seat.seat}`} />

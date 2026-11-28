@@ -239,8 +239,8 @@ try {
   m = await api('POST', '/api/match', { seed: 'obs-short', regions: 24, horizon: 120, pace_bp: 3300, controllers: ['hard', 'medium', 'medium', 'easy'] });
   await open();
   await page.click(tid('obs-tab-agents'));
-  await page.waitForSelector(tid('agents-empty'));
-  await shot('23-agents-empty-built-in');
+  await page.waitForSelector(tid('agent-card-0'));
+  await shot('23-agents-built-in');
   await page.click(tid('obs-tab-score'));
   await page.click(tid('observer-run10'));
   await page.waitForSelector(tid('result-screen'), { timeout: 60000 });

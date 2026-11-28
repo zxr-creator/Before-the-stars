@@ -200,12 +200,11 @@ Example batch:
 
 ## Observer matches
 
-A match in which every seat is played inside the referee (built-in AIs and
-model-driven seats) is an observer match: `observer_allowed` is true in the match
-summary and nothing advances until asked. A `human` seat or an `external` seat that
-speaks this API itself is a competitor, and a match with one is never an observer
-match: every call in this table is refused (403) for it, and so is reading any seat
-that the referee drives. The same holds whenever tokens are required.
+With zero human seats, the game host opens the world map in observer mode. This includes built-in opponents, hosted models, external MCP agents and mixed lineups. The Agents panel shows each civilization's orders and receipts, with consultation logs for hosted models. A human competitor enters the player view.
+
+For a match with external seats, the host console follows each phase live. External players submit their own turns. For a match played entirely inside the referee, the observer controls playback. The desktop window and the browser that creates or loads a match receive organizer access. A server operator can also open the private host-viewer link printed at startup. Keep that link with the person watching. Seat MCP configurations contain only the individual seat credentials.
+
+The ordinary seat API keeps its existing visibility rules. In a match with an external competitor, its token cannot open the whole-world view or use observer playback. The dedicated host view includes the entire map, per-seat perspectives and recent actions.
 
 | Method and path | Body or query | Returns |
 | --- | --- | --- |

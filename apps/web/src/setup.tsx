@@ -134,7 +134,7 @@ export function Setup() {
     setSeats(seats.map((c) => ({ ...c, apiKey: '' })));
     if (tutorial && humans > 0) startTutorial();
     // an agent you run yourself needs its seat's token and the game's MCP server
-    if (externals > 0) openConnect();
+    if (externals > 0 && humans > 0) openConnect();
   };
 
   const seatLine = (c: SeatConfig): string => {
@@ -267,7 +267,7 @@ export function Setup() {
               {humans === 0 ? (
                 <p class="observer-note" data-testid="setup-observer-note">
                   <Icon name="eye" size={15} />
-                  <span><b>{t('Observer mode.')}</b> {t('With no human seat you watch the match instead of playing it: the whole map, a scoreboard for every civilization, the world’s events and each agent’s notes. You step or play the rounds; you give no orders.')}</span>
+                  <span><b>{t('Observer mode.')}</b> {externals ? t('Watch the whole map and each civilization’s orders live. The agents advance the match as they submit their turns.') : t('With no human seat you watch the match instead of playing it: the whole map, a scoreboard for every civilization, the world’s events and each agent’s notes. You step or play the rounds; you give no orders.')}</span>
                 </p>
               ) : humans > 1 ? <span class="field-hint">{t('Hot seat: {n} people share this device and each finishes a phase separately.', { n: humans })}</span> : null}
             </div>

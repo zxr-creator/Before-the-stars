@@ -198,6 +198,7 @@ pub struct ServerState {
     pub saves: PathBuf,
     /// The address agent CLIs reach the referee at (`http://127.0.0.1:PORT`).
     pub url: String,
+    pub viewer_key: String,
     /// The program that serves MCP for agent seats: this binary, run as `bts mcp`.
     pub exe: PathBuf,
 }

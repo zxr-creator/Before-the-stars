@@ -1,4 +1,9 @@
 {
+ "Recent orders": "最近指令",
+ "Waiting for the first order.": "等待第一條指令。",
+ "Live match": "即時觀戰",
+ "Waiting for {names}": "正在等待{names}",
+ "Watch the whole map and each civilization’s orders live. The agents advance the match as they submit their turns.": "即時觀看全圖和各文明的指令。智慧體提交後，對局自動推進。",
  "Seat {n} needs an API key.": "席位 {n} 需要 API 金鑰。",
  "An agent you run yourself (MCP or HTTP)": "你自己運行的智慧體（MCP 或 HTTP）",
  "When the match starts, the game shows this seat’s token and a ready-made MCP configuration for your own Claude Code or Codex session (or any MCP client). The match waits for your agent at every phase.": "對局開始後，遊戲會顯示此席位的令牌，以及可直接用於你自己的 Claude Code 或 Codex 會話（或任何 MCP 客戶端）的 MCP 配置。每個階段對局都會等待你的智慧體。",

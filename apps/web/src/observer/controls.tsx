@@ -259,6 +259,15 @@ export function Playback({ state, docked }: { state: AppState; docked?: boolean 
     try { localStorage.setItem(RUN_KEY, String(v)); } catch { /* not remembered */ }
   };
   // A click leaves focus on the button; drop it so Space keeps meaning play/pause.
+  if (summary?.live_observer) {
+    const waiting = seats.filter(s => summary.waiting_on?.includes(s.seat)).map(s => tc(s.name));
+    return <div class={cx('playback', docked && 'is-docked')} data-testid="observer-live">
+      <div class="pb-status"><span class="pb-state"><Icon name="eye" size={14} /> {t(finished ? 'Finished' : 'Live match')}</span>
+        <span class="pb-when"><b>{nowText}</b><small>{t('round {n}', { n: round })}</small></span>
+        {!finished && waiting.length > 0 && <span>{t('Waiting for {names}', { names: waiting.join(', ') })}</span>}
+      </div>
+    </div>;
+  }
   const unfocus = (e: MouseEvent) => {
     if (e.detail > 0 && document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
   };

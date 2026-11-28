@@ -2551,6 +2551,13 @@ pub struct SpectatorOutcome {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SpectatorCiv {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standing_orders: Vec<Directive>,
+    /// Latest orders and their actual results, also for externally played seats.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub receipts: Vec<Receipt>,
     pub seat: SeatId,
     pub name: String,
     pub adjective: String,

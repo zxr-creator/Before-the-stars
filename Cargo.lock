@@ -135,6 +135,7 @@ dependencies = [
  "bts-engine",
  "bts-host",
  "bts-protocol",
+ "getrandom 0.2.17",
  "include_dir",
  "muda",
  "serde",

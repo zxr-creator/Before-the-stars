@@ -59,12 +59,30 @@ interface Raw { status: number; ok: boolean; text: string; bytes?: Uint8Array }
 /** A body is JSON text, or the bytes of a save file. */
 type Transport = (method: Method, path: string, body?: string | Uint8Array) => Promise<Raw>;
 
+// A native window receives a private URL fragment. A browser that creates a match
+// supplies its own tab credential. Neither credential is included in seat configs.
+function viewerCredential(): string {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const supplied = fragment.get('watch');
+  let key = supplied && /^[0-9a-f]{48}$/.test(supplied) ? supplied : '';
+  if (key) {
+    fragment.delete('watch');
+    history.replaceState(null, '', location.pathname + location.search + (fragment.size ? '#' + fragment : ''));
+  }
+  try { key ||= sessionStorage.getItem('bts.hostViewer') ?? ''; } catch { /* private window */ }
+  if (!key) key = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+  try { sessionStorage.setItem('bts.hostViewer', key); } catch { /* keep it in memory */ }
+  return key;
+}
+
+let hostViewer: string | undefined;
 const httpTransport: Transport = async (method, path, body) => {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': typeof body === 'string' ? 'application/json' : 'application/octet-stream' },
+      headers: { 'X-BTS-Viewer': hostViewer ??= viewerCredential(), ...(body === undefined ? {} : { 'content-type': typeof body === 'string' ? 'application/json' : 'application/octet-stream' }) },
+      redirect: 'error',
       body: typeof body === 'string' || body === undefined ? body : (body.slice().buffer as ArrayBuffer),
       cache: 'no-store',
     });
@@ -183,7 +201,7 @@ export function rememberTokens(summary: MatchSummary): void {
     }
   }
 }
-function tokenOf(seat: SeatId): string {
+export function tokenOf(seat: SeatId): string {
   return tokens.get(seat) ?? '';
 }
 
