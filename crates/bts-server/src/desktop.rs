@@ -60,8 +60,19 @@ window.addEventListener('load', function () {
     sessionStorage.setItem('selfcheck', '1');
     return fetch('/api/match', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seed: 'selfcheck', controllers: ['human', 'medium', 'medium', 'medium'] }) }).then(function () { location.reload(); });
   }).catch(function (e) { report({ error: String(e) }); });
+  var requested3d = false;
   function wait() {
     var m = window.__map3d;
+    if (!m && !requested3d && window.__atlas && window.__atlas.tier() === 'flat') {
+      var button = document.querySelector('[data-testid="map-tier-3d"]');
+      if (button) {
+        requested3d = true;
+        var preference = localStorage.getItem('bts.mapTier');
+        button.click();
+        if (preference === null) localStorage.removeItem('bts.mapTier');
+        else localStorage.setItem('bts.mapTier', preference);
+      }
+    }
     if (!m) {
       if (Date.now() - t0 > 25000) return report({ map3d: false, renderer: renderer(), canvas: !!document.querySelector('canvas'), ua: navigator.userAgent });
       return setTimeout(wait, 250);

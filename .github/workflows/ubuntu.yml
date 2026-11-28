@@ -45,5 +45,5 @@ jobs:
           desktop-file-validate /usr/share/applications/before-the-stars.desktop
           before-the-stars --version
           cd "$RUNNER_TEMP"
-          timeout 135s dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' env LIBGL_ALWAYS_SOFTWARE=1 BTS_SELFCHECK=1 before-the-stars --saves "$RUNNER_TEMP/test-saves" | tee game.log
+          timeout 135s xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- env LIBGL_ALWAYS_SOFTWARE=1 BTS_SELFCHECK=1 before-the-stars --saves "$RUNNER_TEMP/test-saves" | tee game.log
           sed -n 's/^selfcheck //p' game.log | jq -se 'length == 1 and (.[0] | .map3d == true and .close_up.frames > 0 and .whole_world.frames > 0)'
