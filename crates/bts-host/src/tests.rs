@@ -278,6 +278,35 @@ fn an_all_native_match_opens_the_observer_view() {
 }
 
 #[test]
+fn organizer_watches_every_zero_human_lineup_and_external_seats_advance_themselves() {
+    for (controllers, live) in [
+        (vec!["external", "external"], true),
+        (vec!["easy", "medium", "hard"], false),
+        (vec!["claude-api", "claude-api"], false),
+        (vec!["external", "claude-api", "easy", "hard", "medium"], true),
+    ] {
+        let mut h: Host<StubAgent> = Host::new(SERVER);
+        assert_eq!(post(&mut h, "/api/match", json!({"controllers": controllers, "regions": 48})).status, 200);
+        let summary: Value = serde_json::from_str(&h.organizer_read("/api/match").unwrap().body).unwrap();
+        assert_eq!(summary["observer_allowed"], true);
+        assert_eq!(summary["live_observer"], live);
+        let world: Value = serde_json::from_str(&h.organizer_read("/api/spectator").unwrap().body).unwrap();
+        assert_eq!(world["civs"].as_array().unwrap().len(), controllers.len());
+        assert_eq!(world["regions"].as_array().unwrap().len(), 48);
+        if live {
+            assert_eq!(get(&mut h, "/api/spectator").status, 403);
+            assert_eq!(h.organizer_advance("{}").status, 403);
+            let applied = post(&mut h, "/api/actions", json!({"seat":0,"actions":[{"kind":"select_contacts","seats":[]}]}));
+            assert_eq!(applied.body["receipts"][0]["status"], "accepted");
+            let world: Value = serde_json::from_str(&h.organizer_read("/api/spectator").unwrap().body).unwrap();
+            assert_eq!(world["civs"][0]["receipts"][0]["action"], "select_contacts");
+        }
+    }
+    let h: Host<StubAgent> = new_match(SERVER, ["human", "claude-api", "external", "easy"]);
+    assert!(h.organizer_read("/api/spectator").is_none());
+}
+
+#[test]
 fn requiring_tokens_closes_the_observer_view_even_with_no_outside_seat() {
     let mut h: Host = new_match(Config { require_tokens: true, ..SERVER }, ["easy", "medium", "medium", "hard"]);
     assert!(h.unattended() && !h.observer_open());

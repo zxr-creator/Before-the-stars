@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type {
-  AgentInfo, AgentLogEntry, Good, MomentCategory, RegionId, SeatId, SeatSummary, SpectatorCiv, SpectatorEvent,
+  AgentInfo, AgentLogEntry, Observation, Good, MomentCategory, RegionId, SeatId, SeatSummary, SpectatorCiv, SpectatorEvent,
   SpectatorView,
 } from '../protocol';
 import { NEGOTIATION_WINDOWS } from '../protocol';
@@ -17,11 +17,13 @@ import { ageOfTraditions, eraName, traditionLabel } from '../era';
 import { Btn, Tick, cx } from '../ui';
 import { dismissResult, loadAgentLog, openOverlay, refresh, setMenu, setScreen, toast, useApp, viewAsSeat } from '../store';
 import { api } from '../api';
+import { externalSeats, openConnect } from '../agents/connect';
 import '../agents/agents.css';
 import type { AppState } from '../store';
 import { t, tc, useLocale } from '../i18n';
 import { MapView } from '../map/MapView';
 import { Vignette } from '../art/vignette';
+import { describeDirective } from '../panels/orders';
 import { actionLabel } from '../panels/briefing';
 import { MomentBanner } from '../theme/hud';
 import { BrandMark } from '../theme/brand';
@@ -181,6 +183,9 @@ export function ObserverConsole() {
         </div>
         <PerspectiveSwitch />
         <div class="obs-top-tools">
+          {summary.live_observer && externalSeats(seats).length > 0 && (
+            <Btn small nav icon="external" testid="observer-connect" onClick={openConnect}>{t('Connect your agent…')}</Btn>
+          )}
           <button type="button" class="obs-tool" title={`${t('Almanac')} (?)`} aria-label={t('Almanac')} data-testid="observer-almanac" onClick={() => openOverlay('almanac', 'observer')}>
             <Icon name="almanac" size={17} />
           </button>
@@ -201,13 +206,13 @@ export function ObserverConsole() {
             <TabBtn tab="score" now={tab} icon="objectives" label={t('Scoreboard')} onPick={setTab} />
             <TabBtn tab="compare" now={tab} icon="layers" label={t('Compare')} onPick={setTab} />
             <TabBtn tab="events" now={tab} icon="chronicle" label={t('World events')} count={sp.events.length} onPick={setTab} />
-            <TabBtn tab="agents" now={tab} icon="agent" label={t('Agents')} count={agentSeats.length || undefined} alert={errors.length > 0} onPick={setTab} />
+            <TabBtn tab="agents" now={tab} icon="agent" label={t('Agents')} count={seats.length} alert={errors.length > 0} onPick={setTab} />
           </div>
           <div class="obs-side-body" key={tab}>
             {tab === 'score' ? <Scoreboard sp={sp} seats={seats} finished={finished} standard={standard} thinkingOf={thinkingOf} onAgents={() => setTab('agents')} />
               : tab === 'compare' ? <Compare sp={sp} />
               : tab === 'events' ? <Events sp={sp} onShow={show} />
-              : <Agents state={s} sp={sp} thinkingOf={thinkingOf} />}
+              : <Agents state={s} sp={sp} world={mapObs} thinkingOf={thinkingOf} />}
           </div>
         </aside>
         <button type="button" class={cx('obs-side-toggle', !sideOpen && 'is-closed')} aria-expanded={sideOpen} data-testid="observer-side-toggle"
@@ -642,23 +647,33 @@ async function control(seat: SeatId, op: 'resume' | 'stop'): Promise<void> {
   }
 }
 
-function Agents({ state, sp, thinkingOf }: { state: AppState; sp: SpectatorView; thinkingOf: (a: AgentInfo) => number }) {
-  const seats = (state.summary?.seats ?? []).filter((x) => x.agent);
+function Agents({ state, sp, world, thinkingOf }: { state: AppState; sp: SpectatorView; world: Observation; thinkingOf: (a: AgentInfo) => number }) {
+  const seats = state.summary?.seats ?? [];
   const [expanded, setExpanded] = useState<SeatId[]>([]);
-  if (!seats.length) {
-    return (
-      <div class="obs-empty" data-testid="agents-empty">
-        <StatePlate icon="agent" title={t('Every seat is a built-in AI')}>
-          {t('No language model is playing this match, so there are no notes to read. Give a seat to an LLM agent on the setup screen to watch one think.')}
-        </StatePlate>
-      </div>
-    );
-  }
   return (
     <div class="agents" data-testid="agents">
       {seats.map((x) => {
-        const agent = x.agent!;
         const civ = sp.civs.find((c) => c.seat === x.seat);
+        const agent = x.agent;
+        if (!agent) {
+          const orders = [...(civ?.receipts ?? [])].reverse();
+          return (
+            <section class="agent-card" key={x.seat} style={{ '--civ': x.color } as JSX.CSSProperties} data-testid={`agent-card-${x.seat}`}>
+              <header class="agent-head">
+                <Emblem seat={x.seat} color={x.color} name={x.name} size={34} />
+                <div class="agent-id"><b>{tc(x.name)}</b><span>{t(NATIVE_LABEL[x.controller] ?? x.controller)}</span></div>
+                <Btn small nav icon="eye" onClick={() => void viewAsSeat(x.seat)}>{t('View as')}</Btn>
+              </header>
+              {civ?.projects?.length ? <details open><summary>{t('Projects')}</summary><ul>{civ.projects.map(title => <li>{tc(title)}</li>)}</ul></details> : null}
+              {civ?.standing_orders?.length ? <details><summary>{t('Standing orders')}</summary><ul>{civ.standing_orders.map(d => <li>{describeDirective(world, d)}</li>)}</ul></details> : null}
+              <p class="agent-log-k">{t('Recent orders')}</p>
+              {orders.length ? <ol class="agent-log">{orders.map((r) =>
+                <li class="log" data-testid="observer-order"><div class="log-head"><b>{t('round {n}', { n: r.round })}</b><span>{actionLabel(r.action)}</span><span>{t(r.status === 'rejected' ? 'Rejected' : 'Accepted')}</span></div>
+                  <p class={r.status === 'rejected' ? 'log-error' : 'log-note'}>{tc(r.reason)}</p></li>
+              )}</ol> : <p class="empty">{t('Waiting for the first order.')}</p>}
+            </section>
+          );
+        }
         const log = state.agentLogs[x.seat];
         const entries = log ? [...log].reverse() : [];
         const all = expanded.includes(x.seat) || seats.length === 1;

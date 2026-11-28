@@ -132,8 +132,9 @@ pub fn run(port: u16, shared: Option<Shared>) -> ! {
 
     let proxy = event_loop.create_proxy();
     let selfcheck = std::env::var("BTS_SELFCHECK").is_ok();
+    let fragment = shared.as_ref().map(|s| format!("#watch={}", s.lock().unwrap().viewer_key)).unwrap_or_default();
     let mut builder = wry::WebViewBuilder::new()
-        .with_url(format!("http://127.0.0.1:{port}/{}", if selfcheck { "?notitle" } else { "" }))
+        .with_url(format!("http://127.0.0.1:{port}/{}{fragment}", if selfcheck { "?notitle" } else { "" }))
         .with_initialization_script(INIT)
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler(move |req| {

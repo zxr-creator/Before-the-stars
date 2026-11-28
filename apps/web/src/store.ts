@@ -303,7 +303,7 @@ export function canQuit(): boolean {
 
 /**
  * Whether a launch opens on the title screen when a match is already running.
- * The packaged app always does (Continue resumes it). A plain browser page goes
+ * An active observer match resumes on the world map. A plain browser page goes
  * straight back into a live match, which is also what automated scripts expect;
  * `?title` and `?notitle` force either way.
  */
@@ -312,6 +312,7 @@ function opensOnTitle(summary: MatchSummary): boolean {
   try { query = window.location.search; } catch { /* no location */ }
   if (/[?&]notitle\b/.test(query)) return false;
   if (/[?&]title\b/.test(query)) return true;
+  if (isObserverMatch(summary) && !summary.finished) return false;
   return !!desktopShell() || !!summary.app_mode;
 }
 
@@ -446,7 +447,7 @@ async function enterObserver(summary: MatchSummary): Promise<void> {
     screen: 'game', panel: null, agentLogs: sameMatch ? state.agentLogs : {},
   });
   // The referee may already be running rounds (the page was reloaded mid-run): follow it.
-  if (!sameMatch && !summary.finished && (summary.autoplay_until ?? 0) > (summary.round ?? 0)) void pump(null);
+  if (!sameMatch && !summary.live_observer && !summary.finished && (summary.autoplay_until ?? 0) > (summary.round ?? 0)) void pump(null);
 }
 
 /** The referee has no spectator view for this match (older build: 404/405) or refuses it (403). */
@@ -608,7 +609,7 @@ async function pump(first: number | null): Promise<void> {
 
 /** Observer: run `rounds` more rounds (1 = a single step) and then stop. */
 export function observerRun(rounds: number): void {
-  if (state.mode !== 'observe' || state.summary?.finished) return;
+  if (state.mode !== 'observe' || state.summary?.live_observer || state.summary?.finished) return;
   const n = Math.max(1, Math.min(240, Math.round(rounds)));
   setPlayback({ playing: false, queued: n, error: null });
   void pump(n);
@@ -616,7 +617,7 @@ export function observerRun(rounds: number): void {
 
 /** Observer: play continuously (one round at a time, paced by the speed), or pause. */
 export function observerPlay(playing: boolean): void {
-  if (state.mode !== 'observe') return;
+  if (state.mode !== 'observe' || state.summary?.live_observer) return;
   if (playing) {
     if (state.summary?.finished) return;
     setPlayback({ playing: true, queued: 0, error: null });
@@ -642,15 +643,20 @@ export async function loadAgentLog(seat: SeatId): Promise<void> {
   }
 }
 
-/** Observer: keep the round and the agents' states fresh while no playback loop is polling. */
+let observerPolling = false;
+/** Refresh external matches even within a phase so newly submitted orders appear. */
 export async function observerTick(): Promise<void> {
-  if (state.mode !== 'observe' || state.screen !== 'game' || state.playback.busy || !state.summary) return;
+  if (observerPolling || state.mode !== 'observe' || state.screen !== 'game' || state.playback.busy || !state.summary) return;
+  observerPolling = true;
   try {
+    if (state.summary.live_observer && !state.summary.finished) { await refresh(); return; }
     const summary = await api.match();
     if (!summary.exists || summary.match_id !== state.summary.match_id || summary.round !== state.summary.round || !!summary.finished !== !!state.summary.finished) await refresh();
     else set({ summary, offline: false });
   } catch (e) {
     noteNetwork(e);
+  } finally {
+    observerPolling = false;
   }
 }
 
@@ -893,8 +899,9 @@ export function dismissHandover(): void {
 export async function newMatch(req: NewMatchRequest): Promise<string | null> {
   set({ busy: true });
   try {
-    const summary = await api.newMatch(req);
-    await enterMatch(summary, null);
+    const created = await api.newMatch(req);
+    rememberTokens(created);
+    await enterMatch(api.mode === 'http' ? await api.match() : created, null);
     set({ busy: false, offline: false });
     return null;
   } catch (e) {

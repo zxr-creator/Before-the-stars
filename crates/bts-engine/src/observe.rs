@@ -1976,6 +1976,10 @@ pub fn spectate(w: &World) -> SpectatorView {
             let pop = w.civ_population(seat);
             let key = [Good::Food, Good::Materials, Good::Tools, Good::Metal, Good::Components, Good::Electronics, Good::Fuel];
             SpectatorCiv {
+                projects: civ.projects.iter().filter(|p| !p.paused)
+                    .map(|p| projects::project_title(w, &p.kind, p.region)).collect(),
+                standing_orders: civ.directives.iter().map(|d| d.directive.clone()).collect(),
+                receipts: civ.receipts[civ.receipts.len().saturating_sub(20)..].to_vec(),
                 seat,
                 name: civ.name.clone(),
                 adjective: civ.adjective.clone(),

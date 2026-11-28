@@ -227,7 +227,6 @@ export function App() {
         {s.overlay === 'almanac' ? <div class="world-overlay"><Almanac /></div> : null}
         <Toasts state={s} />
         {s.menuOpen ? <GameMenu /> : null}
-      <ConnectHost />
         <ConnectHost />
       </div>
     );

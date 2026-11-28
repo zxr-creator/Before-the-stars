@@ -1726,6 +1726,7 @@ export interface MatchSummary {
   steward_domains?: string[];
   /** True when no seat is human: the client is a spectator console. (newer referees) */
   observer_allowed?: boolean;
+  live_observer?: boolean;
   /** Observer matches: the referee keeps resolving rounds until this round is reached. */
   autoplay_until?: number;
   /** True when the referee runs as a desktop-style app and may be shut down from the menu. */
@@ -1806,6 +1807,9 @@ export interface NewMatchRequest {
 // --- Observer (spectator) mode: GET /api/spectator, POST /api/advance, GET /api/agent-log ---
 
 export interface SpectatorCiv {
+  projects?: string[];
+  standing_orders?: Directive[];
+  receipts?: Receipt[];
   seat: SeatId;
   name: string;
   adjective: string;

@@ -16,6 +16,7 @@ bts-ai = { path = "../bts-ai" }
 bts-host = { path = "../bts-host" }
 serde.workspace = true
 serde_json.workspace = true
+getrandom = "0.2"
 tiny_http = "0.12"
 ureq = { version = "2", features = ["json"] }
 include_dir = "0.7"

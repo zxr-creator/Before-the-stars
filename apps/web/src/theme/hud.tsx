@@ -146,6 +146,8 @@ export function RoundDock({ state, compact }: { state: AppState; compact: boolea
   let orb;
   if (finished) {
     orb = <div class="orb is-finished" data-testid="orb-finished">{ring}{face(t('Finished'), 'flag')}</div>;
+  } else if (watching && s.summary?.live_observer) {
+    orb = <div class="orb is-waiting">{ring}{face(t('Live match'), 'eye')}</div>;
   } else if (watching) {
     const busy = pb.busy || pb.playing;
     orb = (

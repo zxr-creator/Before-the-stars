@@ -399,6 +399,8 @@ pub struct SeatSummary {
 #[derive(Serialize)]
 pub struct MatchSummary {
     pub observer_allowed: bool,
+    /// External participants advance their own phases while the organizer watches.
+    pub live_observer: bool,
     /// Observer matches advance only up to this round until asked for more.
     pub autoplay_until: u32,
     pub app_mode: bool,
@@ -645,6 +647,7 @@ impl<A: AgentSlot> Host<A> {
         let cfg = s.m.config();
         Some(MatchSummary {
             observer_allowed: self.unattended(),
+            live_observer: false,
             autoplay_until: self.autoplay_until,
             app_mode: self.cfg.app_mode,
             exists: true,
@@ -922,6 +925,30 @@ impl<A: AgentSlot> Host<A> {
 
     // ---- requests -------------------------------------------------------------------
 
+    /// Read-only organizer views. The native transport authenticates the host window
+    /// or the browser that set up this match before calling this entry point.
+    pub fn organizer_read(&self, target: &str) -> Option<Reply> {
+        let s = self.session.as_ref()?;
+        if !s.m.observer_allowed() { return None; }
+        let (path, args) = query(target);
+        let seat = || args.get("seat")?.parse::<usize>().ok().filter(|i| *i < s.m.seats());
+        match path {
+            "/api/match" => {
+                let mut summary = self.summary(!self.cfg.require_tokens)?;
+                summary.observer_allowed = true;
+                summary.live_observer = !self.unattended();
+                Some(Reply::of(&summary))
+            }
+            "/api/spectator" => Some(Reply::of(&s.m.spectate())),
+            "/api/observation" => Some(Reply::of(&s.m.observe(seat()? as SeatId))),
+            "/api/agent-log" => {
+                let entries = self.agents.get(seat()?).and_then(|a| a.as_ref()).map(|a| a.log()).unwrap_or_else(|| serde_json::json!([]));
+                Some(Reply::of(&serde_json::json!({ "entries": entries })))
+            }
+            _ => None,
+        }
+    }
+
     /// Answer one request. Unknown paths get 404, so a transport can serve its own
     /// endpoints (static files, named saves on disk) before asking here.
     pub fn handle(&mut self, req: &Request) -> Reply {
@@ -960,7 +987,7 @@ impl<A: AgentSlot> Host<A> {
                 Some(_) => Err((403, "UNAUTHORIZED", "the whole-world view is only available when no human seat is playing".into())),
                 None => Err(no_match()),
             },
-            ("POST", "/api/advance") => self.advance(req.body),
+            ("POST", "/api/advance") => self.advance(req.body, false),
             ("GET", "/api/agent-log") => {
                 let seat: usize = arg("seat").and_then(|v| v.parse().ok()).unwrap_or(0);
                 match self.agents.get(seat).and_then(|a| a.as_ref()) {
@@ -1024,12 +1051,16 @@ impl<A: AgentSlot> Host<A> {
         Ok(self.summary_reply(true).with(Effects { changed: true, installed: true, ..Default::default() }))
     }
 
-    fn advance(&mut self, body: &str) -> Result<Reply, Failure> {
+    pub fn organizer_advance(&mut self, body: &str) -> Reply {
+        self.advance(body, true).unwrap_or_else(|(status, code, message)| Reply::error(status, code, &message))
+    }
+
+    fn advance(&mut self, body: &str, organizer: bool) -> Result<Reply, Failure> {
         let rounds = serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["rounds"].as_u64()).unwrap_or(1).clamp(0, 20) as u32;
         if self.session.is_none() {
             return Err(no_match());
         }
-        if !self.observer_open() {
+        if !(self.observer_open() || (organizer && self.unattended())) {
             return Err((403, "UNAUTHORIZED", "only an observer match can be advanced this way".into()));
         }
         let has_agents = self.agents.iter().any(|a| a.is_some());

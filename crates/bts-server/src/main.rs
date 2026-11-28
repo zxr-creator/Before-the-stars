@@ -213,7 +213,12 @@ fn serve(args: &Args, app_mode: bool, ready: Option<Ready>) {
     let body_cap = host.limits.max_file;
     // agent CLIs reach this referee through `bts mcp`, which is this very program
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("bts"));
-    let shared: agents::Shared = std::sync::Arc::new(std::sync::Mutex::new(agents::ServerState { host, saves: saves.clone(), url: format!("http://127.0.0.1:{port}"), exe }));
+    let mut random = [0u8; 24];
+    getrandom::getrandom(&mut random).expect("could not initialize the local spectator credential");
+    let viewer_key: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let host_url = format!("http://127.0.0.1:{port}/#watch={viewer_key}");
+    let mut match_viewer: Option<String> = None;
+    let shared: agents::Shared = std::sync::Arc::new(std::sync::Mutex::new(agents::ServerState { host, viewer_key, saves: saves.clone(), url: format!("http://127.0.0.1:{port}"), exe }));
     let autosave = saves.join("autosave.json");
     if autosave.exists() && !args.has("fresh") {
         if let Ok(text) = std::fs::read_to_string(&autosave) {
@@ -236,7 +241,9 @@ fn serve(args: &Args, app_mode: bool, ready: Option<Ready>) {
         }
         None => {
             if app_mode || args.has("open") {
-                open_browser(&format!("http://127.0.0.1:{port}/"));
+                open_browser(&host_url);
+            } else {
+                println!("  host viewer (private): {host_url}");
             }
         }
     }
@@ -259,6 +266,16 @@ fn serve(args: &Args, app_mode: bool, ready: Option<Ready>) {
         let mut guard = shared.lock().unwrap();
         let st = &mut *guard;
         let mut quit = false;
+        let viewer = req.headers().iter().find(|h| h.field.equiv("X-BTS-Viewer"))
+            .map(|h| h.value.as_str()).filter(|v| v.len() == 48 && v.bytes().all(|b| b.is_ascii_hexdigit()));
+        let organizer = viewer.is_some_and(|key| key == st.viewer_key || Some(key) == match_viewer.as_deref());
+        if organizer && method.as_str() == "GET" {
+            if let Some(reply) = st.host.organizer_read(&target) {
+                drop(guard);
+                let _ = req.respond(respond(reply));
+                continue;
+            }
+        }
         // Provider detection and the Test button run local programs and may take seconds:
         // they are answered from a thread of their own so the referee keeps serving.
         if matches!((method.as_str(), path), ("GET", "/api/agents/providers") | ("POST", "/api/agents/test")) {
@@ -280,6 +297,7 @@ fn serve(args: &Args, app_mode: bool, ready: Option<Ready>) {
         // Saves on this machine (named saves, the exports folder) are answered by saves.rs.
         if let Some(outcome) = saves::handle(st, &dirs, method.as_str(), path, target.split_once('?').map(|(_, q)| q).unwrap_or(""), &body) {
             if outcome.installed {
+                match_viewer = viewer.map(str::to_owned);
                 start_agents(&shared, st);
             }
             drop(guard);
@@ -307,8 +325,13 @@ fn serve(args: &Args, app_mode: bool, ready: Option<Ready>) {
                 }
             }
             _ => {
-                let reply = st.host.handle_bytes(method.as_str(), &target, &body, entropy());
+                let reply = if organizer && method.as_str() == "POST" && path == "/api/advance" {
+                    st.host.organizer_advance(std::str::from_utf8(&body).unwrap_or(""))
+                } else {
+                    st.host.handle_bytes(method.as_str(), &target, &body, entropy())
+                };
                 if reply.effects.installed {
+                    match_viewer = viewer.map(str::to_owned);
                     start_agents(&shared, st);
                 }
                 if reply.effects.autosave {
